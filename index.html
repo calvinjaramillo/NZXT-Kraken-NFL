@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NFL Scores</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #1a1a1a; color: #fff; }
+    body { display: grid; place-items: center; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+
+    :root { --row-h: 76px; --font-size: 20px; }
+
+    .console-screen {
+      width: 100vmin;
+      height: 100vmin;
+      max-width: 640px;
+      max-height: 640px;
+      /* border-radius: 8px; */
+      background: #000;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 1fr;
+      /* border: 8px solid #333; */
+    }
+
+    .header { display: none; }
+
+    .ticker {
+      position: relative;
+      overflow: hidden;
+      height: 100%;
+    }
+
+    .list {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      will-change: transform;
+    }
+
+    .card {
+      display: grid;
+      grid-template-columns: 1fr;
+      grid-template-rows: auto auto;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 12px;
+      border-bottom: 1px dashed #1f1f1f;
+      font-size: var(--font-size);
+      height: var(--row-h);
+      box-sizing: border-box;
+    }
+    .team { display: none; }
+    .abbr { display: none; }
+    .name { display: none; }
+    .score { display: none; }
+    .scoreline { font-weight: 900; font-size: calc(var(--font-size) + 6px); text-align: center; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: center; gap: 0; }
+    .scoreline .teamcell { display: inline-flex; width: clamp(40px, calc(var(--row-h) - 28px), 64px); align-items: center; justify-content: center; }
+    .scoreline .scorebox { display: inline-block; width: 2ch; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+    .scoreline .sepbox { display: inline-flex; align-items: center; justify-content: center; width: 1.8ch; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0; line-height: 1; }
+    .scoreline .sep-dash { font-size: 0.62em; line-height: 1; color: #9aa4af; }
+    .scoreline .teamcell .abbrpill { margin: 0; }
+    .scoreline img.team-logo { height: clamp(28px, calc(var(--row-h) - 36px), 64px); max-width: 100%; width: auto; margin: 0 0; vertical-align: middle; filter: drop-shadow(0 0 0.3px rgba(255,255,255,0.5)) }
+    .abbrpill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 800; margin: 0 4px; vertical-align: middle; }
+    .center-col { display: none; }
+    .subtext { grid-column: 1 / -1; color: #e5e7eb; font-size: calc(var(--font-size) - 4px); text-align: center; white-space: nowrap; text-overflow: ellipsis; line-height: 1.1; margin-top: -8px; font-weight: 700; }
+    .subtext.live { color: #34d399; }
+    .subtext.final { color: #cbd5e1; }
+    .subtext.delayed { color: #fbbf24; }
+    .subtext.postponed { color: #f87171; }
+    .meta { display: none; }
+    /* Spoilers: hide numeric scores only (per-row) */
+    .card.hide-scores .scorebox { color: transparent; text-shadow: none; }
+
+    /* Config UI */
+    .config-container {
+      display: none;
+      max-width: 640px;
+      width: 92%;
+      background: #2a2a2a;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    }
+    .config-container.show { display: block; }
+    .config-title { font-size: 20px; font-weight: 600; margin-bottom: 12px; text-align: center; }
+    .config-title .nfl-logo { height: 20px; width: auto; vertical-align: middle; margin-right: 8px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; }
+    .control-label { width: auto; flex: 0 0 auto; text-align: center; color: #cbd5e1; font-size: 13px; margin: 0 8px 0 0; font-weight: 600; letter-spacing: 0.2px; white-space: nowrap; display: inline-flex; align-items: center; }
+    .search { background: #1f1f1f; color: #eee; border: 1px solid #3a3a3a; border-radius: 8px; padding: 8px 10px; width: 100%; max-width: 360px; }
+    .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; max-height: 50vh; overflow: auto; padding-right: 4px; }
+    .team-item { background: #383838; border: 1px solid #444; border-radius: 8px; padding: 10px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .team-item input { margin: 0; }
+    .team-item:hover { background: #424242; }
+    .hint { color: #9aa4af; font-size: 12px; text-align: center; margin-top: 8px; }
+
+    .badge { display: inline-block; background: #1f2937; color: #cbd5e1; border: 1px solid #334155; border-radius: 999px; padding: 2px 8px; font-size: 11px; }
+
+    /* Team chips (button-style selection + per-team spoilers) */
+    .team-chip { display: flex; width: 100%; white-space: nowrap; }
+    .chip-select, .chip-spoiler { background: #383838; border: 1px solid #444; color: #eee; padding: 10px; cursor: pointer; }
+    .chip-select { display: flex; align-items: center; gap: 8px; flex: 1; border-radius: 8px 0 0 8px; border-right: 0; text-align: left; min-width: 0; }
+    .chip-spoiler { border-radius: 0 8px 8px 0; white-space: nowrap; }
+    .chip-select > span:last-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip-select:hover, .chip-spoiler:hover { background: #424242; }
+    .chip-select.selected { background: #4a90e2; border-color: #5ba0f2; color: #fff; }
+    .chip-select.selected .badge { background: #1f2937; color: #fff; border-color: #1f2937; }
+    .chip-spoiler.active { background: #374151; border-color: #4b5563; color: #fff; }
+
+    /* Drag handle for reordering teams */
+    .chip-drag { display: inline-flex; align-items: center; justify-content: center; width: 34px; user-select: none; cursor: grab; background: #2f2f2f; border: 1px solid #444; border-right: 0; border-radius: 8px 0 0 8px; }
+    .chip-drag:active { cursor: grabbing; }
+    .team-chip .chip-select { border-radius: 0; border-left: 0; }
+    .team-chip.drag-over .chip-drag, .team-chip.drag-over .chip-select, .team-chip.drag-over .chip-spoiler { background: #4a4a4a; }
+
+    /* Medium layout for 320x320 — scale 240 design up 1.333x to preserve proportions */
+    @media ((min-width: 261px) and (max-width: 360px)), ((min-height: 261px) and (max-height: 360px)) {
+      :root { --row-h: 80px; --font-size: 18px; }
+      .console-screen {
+        width: 240px;
+        height: 240px;
+        transform: scale(1.3333333);
+        transform-origin: center;
+        /* border-width: 4px; */ /* scales to ~5.33px for visual parity */
+      }
+    }
+
+    /* Compact layout for 240x240 */
+    @media (max-width: 260px), (max-height: 260px) {
+      :root { --row-h: 80px; --font-size: 18px; }
+      .abbr { min-width: 32px; }
+      /* .console-screen { border-width: 4px; } */
+      .card { gap: 4px; padding: 8px 8px; }
+      .abbr { padding: 1px 6px; border-radius: 4px; }
+      .score { min-width: 22px; }
+    }
+
+    /* 640x640 — scale 240 design up 2.666x for exactly 3 visible rows */
+    @media (min-width: 600px) and (min-height: 600px) {
+      :root { --row-h: 80px; --font-size: 18px; }
+      .console-screen {
+        width: 240px;
+        height: 240px;
+        transform: scale(2.6666667);
+        transform-origin: center;
+        /* border-width: 4px; */ /* scales to ~10.67px for visual parity */
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="config-container" id="config-container">
+    <div class="config-title"><img class="nfl-logo" src="https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png" alt="NFL logo"> NFL Scores — Display Settings</div>
+    <div class="controls">
+      <div class="control-label">Sort By Home Team</div>
+      <select id="home-team-select" class="search" style="max-width:360px"></select>
+    </div>
+    <div class="controls">
+      <input id="team-search" class="search" type="search" placeholder="Search teams (e.g. 49ers, SF)" />
+    </div>
+    <div class="teams" id="teams-list"></div>
+    <div class="hint">Select teams to display. If none selected, all teams will be shown by default.</div>
+  </div>
+
+  <div class="console-screen" id="display" style="display:none;">
+    <div class="ticker" id="ticker">
+      <div class="list" id="list"></div>
+    </div>
+  </div>
+
+  <script>
+    const APP_VERSION = '0.2.0';
+    const STORAGE_TEAMS_KEY = 'nfl-selected-team-ids';
+    const STORAGE_ANIM_KEY = 'nfl-animation-mode';
+    const STORAGE_SPOILER_TEAMS_KEY = 'nfl-spoiler-team-ids';
+    const STORAGE_TEAM_ORDER_KEY = 'nfl-team-order';
+    const STORAGE_HOME_TEAM_KEY = 'nfl-home-team-id';
+    const STORAGE_TZ_KEY = 'nfl-timezone';
+    const CHANNEL_NAME = 'nfl-score-sync';
+    const NFL_API_TEAMS = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams';
+    const NFL_API_SCOREBOARD = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
+    const REFRESH_MS = 60000;
+    const MIN_GAMES = 10; // minimum games to display; window will expand to reach this
+    const LOOKBACK_DAYS = 21; // how many days back to scan for events
+    const INITIAL_WINDOW_HOURS = 24; // start with last 24h of play
+    const MAX_WINDOW_HOURS = 96; // expand up to this many hours if needed
+    let ROW_HEIGHT = getRowHeight();
+    const STEP_MS = 2750;
+    const ANIMATION_MODES = { CONTINUOUS: 'continuous', STEP: 'step' };
+    const CONTINUOUS_SECONDS_PER_ROW = 6.0;
+
+    let channel = null;
+    let activeTeamIds = new Set();
+    let teamIdToInfo = new Map();
+    let teamIdToStandings = new Map(); // unused, kept for parity
+    let scheduleRows = [];
+    let currentRowIndex = 0;
+    let tickerTimer = null;
+    let refreshTimer = null;
+    let animationMode = ANIMATION_MODES.CONTINUOUS;
+    let rafId = null;
+    let continuousOffset = 0; // px
+    let continuousLastTs = 0;
+    let spoilerTeamIds = new Set();
+    let teamOrder = [];
+    let teamOrderIndex = new Map();
+    let homeTeamId = null; // number or null
+    let timezoneSetting = 'auto';
+
+    const TEAM_COLORS = {
+      /* Optional fallback colors by abbreviation */
+      KC: '#E31837', LV: '#000000', LAC: '#0080C6', LAR: '#003594', SF: '#AA0000', SEA: '#69BE28', DAL: '#041E42', PHI: '#004C54',
+      BUF: '#00338D', MIA: '#008E97', NE: '#002244', NYJ: '#125740', BAL: '#241773', CIN: '#FB4F14', CLE: '#311D00', PIT: '#FFB612',
+      CHI: '#0B162A', DET: '#0076B6', GB: '#203731', MIN: '#4F2683', ATL: '#A71930', CAR: '#0085CA', NO: '#D3BC8D', TB: '#D50A0A',
+      ARI: '#97233F', WSH: '#5A1414', NYG: '#0B2265', IND: '#002C5F', HOU: '#03202F', JAX: '#006778', TEN: '#0C2340'
+    };
+
+    function getTeamColor(abbr) {
+      const key = String(abbr || '').toUpperCase();
+      return TEAM_COLORS[key] || '#374151';
+    }
+
+    function getContrastColor(hex) {
+      const h = (hex || '').replace('#','');
+      if (h.length !== 6) return '#FFFFFF';
+      const r = parseInt(h.slice(0,2), 16);
+      const g = parseInt(h.slice(2,4), 16);
+      const b = parseInt(h.slice(4,6), 16);
+      const yiq = (r*299 + g*587 + b*114) / 1000;
+      return yiq >= 150 ? '#111111' : '#FFFFFF';
+    }
+
+    // ----- Team metadata (timezone + optional coords) -----
+    const TEAM_META = (() => {
+      const m = {
+        ARI: { tz: 'America/Phoenix',                 lat: 33.5277, lon: -112.2626 }, // State Farm Stadium
+        ATL: { tz: 'America/New_York',                lat: 33.7554, lon:  -84.4008 }, // Mercedes-Benz Stadium
+        BAL: { tz: 'America/New_York',                lat: 39.2779, lon:  -76.6229 }, // M&T Bank Stadium
+        BUF: { tz: 'America/New_York',                lat: 42.7738, lon:  -78.7868 }, // Highmark Stadium
+        CAR: { tz: 'America/New_York',                lat: 35.2258, lon:  -80.8528 }, // Bank of America Stadium
+        CHI: { tz: 'America/Chicago',                 lat: 41.8623, lon:  -87.6167 }, // Soldier Field
+        CIN: { tz: 'America/New_York',                lat: 39.0954, lon:  -84.5160 }, // Paycor Stadium
+        CLE: { tz: 'America/New_York',                lat: 41.5061, lon:  -81.6995 }, // Cleveland Browns Stadium
+        DAL: { tz: 'America/Chicago',                 lat: 32.7473, lon:  -97.0945 }, // AT&T Stadium
+        DEN: { tz: 'America/Denver',                  lat: 39.7439, lon: -105.0201 }, // Empower Field at Mile High
+        DET: { tz: 'America/New_York',                lat: 42.3400, lon:  -83.0456 }, // Ford Field
+        GB:  { tz: 'America/Chicago',                 lat: 44.5013, lon:  -88.0622 }, // Lambeau Field
+        HOU: { tz: 'America/Chicago',                 lat: 29.6847, lon:  -95.4107 }, // NRG Stadium
+        IND: { tz: 'America/Indiana/Indianapolis',    lat: 39.7601, lon:  -86.1639 }, // Lucas Oil Stadium
+        JAX: { tz: 'America/New_York',                lat: 30.3239, lon:  -81.6373 }, // EverBank Stadium
+        KC:  { tz: 'America/Chicago',                 lat: 39.0490, lon:  -94.4839 }, // Arrowhead Stadium
+        LAC: { tz: 'America/Los_Angeles',             lat: 34.0137, lon: -118.2873 }, // LA area
+        LAR: { tz: 'America/Los_Angeles',             lat: 34.0137, lon: -118.2873 }, // LA area
+        LV:  { tz: 'America/Los_Angeles',             lat: 36.0908, lon: -115.1830 }, // Allegiant Stadium
+        MIA: { tz: 'America/New_York',                lat: 25.9580, lon:  -80.2389 }, // Hard Rock Stadium
+        MIN: { tz: 'America/Chicago',                 lat: 44.9738, lon:  -93.2578 }, // U.S. Bank Stadium
+        NE:  { tz: 'America/New_York',                lat: 42.0909, lon:  -71.2643 }, // Gillette Stadium
+        NO:  { tz: 'America/Chicago',                 lat: 29.9509, lon:  -90.0812 }, // Caesars Superdome
+        NYG: { tz: 'America/New_York',                lat: 40.8136, lon:  -74.0745 }, // MetLife Stadium
+        NYJ: { tz: 'America/New_York',                lat: 40.8136, lon:  -74.0745 }, // MetLife Stadium
+        PHI: { tz: 'America/New_York',                lat: 39.9008, lon:  -75.1675 }, // Lincoln Financial Field
+        PIT: { tz: 'America/New_York',                lat: 40.4468, lon:  -80.0158 }, // Acrisure Stadium
+        SEA: { tz: 'America/Los_Angeles',             lat: 47.5952, lon: -122.3316 }, // Lumen Field
+        SF:  { tz: 'America/Los_Angeles',             lat: 37.4030, lon: -121.9700 }, // Levi's Stadium
+        TB:  { tz: 'America/New_York',                lat: 27.9759, lon:  -82.5033 }, // Raymond James Stadium
+        TEN: { tz: 'America/Chicago',                 lat: 36.1665, lon:  -86.7713 }, // Nissan Stadium
+        WSH: { tz: 'America/New_York',                lat: 38.9077, lon:  -76.8645 }  // FedEx Field
+      };
+      // common alternates
+      m.WAS = m.WSH; m.ARZ = m.ARI; m.JAC = m.JAX; m.LA = m.LAR; return m;
+    })();
+
+    function normalizeAbbr(abbr) {
+      const k = String(abbr || '').toUpperCase();
+      if (TEAM_META[k]) return k;
+      const alt = { WAS: 'WSH', ARZ: 'ARI', JAC: 'JAX', LA: 'LAR' };
+      return alt[k] || k;
+    }
+
+    function getTeamMetaForAbbr(abbr) {
+      const k = normalizeAbbr(abbr);
+      return TEAM_META[k];
+    }
+
+    function isDisplayMode() {
+      const params = new URLSearchParams(window.location.search);
+      const kraken = (params.get('kraken') || '').toLowerCase();
+      return kraken === '1' || kraken === 'true';
+    }
+
+    function openChannel() {
+      if ('BroadcastChannel' in window) {
+        try { if (!channel) channel = new BroadcastChannel(CHANNEL_NAME); } catch (e) {}
+      }
+    }
+
+    function loadSelectedTeamsFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_TEAMS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(arr)) activeTeamIds = new Set(arr.map(v => Number(v)).filter(v => Number.isFinite(v)));
+      } catch (e) { activeTeamIds = new Set(); }
+    }
+
+    function persistSelectedTeams() {
+      try { localStorage.setItem(STORAGE_TEAMS_KEY, JSON.stringify(Array.from(activeTeamIds))); } catch (e) {}
+    }
+
+    function loadSpoilerTeamsFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_SPOILER_TEAMS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(arr)) spoilerTeamIds = new Set(arr.map(v => Number(v)).filter(v => Number.isFinite(v)));
+      } catch (e) { spoilerTeamIds = new Set(); }
+    }
+
+    function persistSpoilerTeams() {
+      try { localStorage.setItem(STORAGE_SPOILER_TEAMS_KEY, JSON.stringify(Array.from(spoilerTeamIds))); } catch (e) {}
+    }
+
+    function loadTeamOrderFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_TEAM_ORDER_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        teamOrder = Array.isArray(arr) ? arr.map(v => Number(v)).filter(Number.isFinite) : [];
+      } catch (e) { teamOrder = []; }
+      rebuildTeamOrderIndex();
+    }
+
+    function persistTeamOrder() {
+      try { localStorage.setItem(STORAGE_TEAM_ORDER_KEY, JSON.stringify(teamOrder)); } catch (e) {}
+    }
+
+    function rebuildTeamOrderIndex() {
+      teamOrderIndex = new Map();
+      for (let i = 0; i < teamOrder.length; i++) teamOrderIndex.set(Number(teamOrder[i]), i);
+    }
+
+    function ensureTeamOrderIncludesAllTeams(teams) {
+      const allIds = teams.map(t => Number(t.id)).filter(Number.isFinite);
+      const setKnown = new Set(allIds);
+      const filtered = teamOrder.filter(id => setKnown.has(Number(id)));
+      const missing = allIds.filter(id => !filtered.includes(id));
+      if (filtered.length === 0) {
+        teamOrder = computeDefaultTeamOrder(teams);
+      } else if (missing.length) {
+        teamOrder = filtered.concat(missing);
+      } else {
+        teamOrder = filtered;
+      }
+      rebuildTeamOrderIndex();
+      persistTeamOrder();
+    }
+
+    function moveIdBeforeTarget(srcId, targetId) {
+      const src = Number(srcId);
+      const tgt = Number(targetId);
+      if (!Number.isFinite(src) || !Number.isFinite(tgt) || src === tgt) return false;
+      const fromIdx = teamOrder.indexOf(src);
+      const toIdx = teamOrder.indexOf(tgt);
+      if (fromIdx === -1 || toIdx === -1) return false;
+      const arr = teamOrder.slice();
+      arr.splice(fromIdx, 1);
+      const newToIdx = arr.indexOf(tgt);
+      arr.splice(newToIdx, 0, src);
+      teamOrder = arr;
+      rebuildTeamOrderIndex();
+      persistTeamOrder();
+      return true;
+    }
+
+    function rankForTeamId(id) {
+      const n = Number(id);
+      if (!Number.isFinite(n)) return Number.POSITIVE_INFINITY;
+      const idx = teamOrderIndex.get(n);
+      return Number.isFinite(idx) ? idx : Number.POSITIVE_INFINITY;
+    }
+
+    // ----- Timezone + Home team helpers -----
+    function detectBrowserTimeZone() {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; }
+    }
+
+    function loadTimezoneSetting() {
+      try {
+        const stored = localStorage.getItem(STORAGE_TZ_KEY);
+        if (stored) timezoneSetting = stored;
+      } catch (e) { timezoneSetting = 'auto'; }
+    }
+
+    function persistTimezoneSetting() {
+      try { localStorage.setItem(STORAGE_TZ_KEY, timezoneSetting); } catch (e) {}
+    }
+
+    function getEffectiveDisplayTimeZone() {
+      return (timezoneSetting && timezoneSetting !== 'auto') ? timezoneSetting : detectBrowserTimeZone();
+    }
+
+    function loadHomeTeamSetting() {
+      try {
+        const raw = localStorage.getItem(STORAGE_HOME_TEAM_KEY);
+        const n = raw ? Number(raw) : NaN;
+        homeTeamId = Number.isFinite(n) && n > 0 ? n : null;
+      } catch (e) { homeTeamId = null; }
+    }
+
+    function persistHomeTeamSetting() {
+      try { localStorage.setItem(STORAGE_HOME_TEAM_KEY, homeTeamId ? String(homeTeamId) : ''); } catch (e) {}
+    }
+
+    function setHomeTeamSetting(n) {
+      const id = Number(n);
+      const next = Number.isFinite(id) && id > 0 ? id : null;
+      if (homeTeamId !== next) {
+        homeTeamId = next;
+        persistHomeTeamSetting();
+        recomputeAndApplyTeamOrderBySettings();
+        openChannel();
+        if (channel) { try { channel.postMessage({ homeTeamId }); } catch (e) {} }
+      }
+    }
+
+    function timezoneRank(tz) {
+      const t = String(tz || '').toLowerCase();
+      if (t === 'america/new_york' || t === 'america/toronto') return 4; // Eastern
+      if (t === 'america/chicago') return 3; // Central
+      if (t === 'america/denver' || t === 'america/phoenix') return 2; // Mountain
+      if (t === 'america/los_angeles') return 1; // Pacific
+      return 0;
+    }
+
+    function computeDefaultTeamOrder(teams) {
+      if (homeTeamId) {
+        const prox = computeProximityOrder(teams, Number(homeTeamId));
+        if (prox && prox.length) return prox;
+      }
+      return computeTimezoneOrder(teams);
+    }
+
+    function haversine(lat1, lon1, lat2, lon2) {
+      const toRad = (v) => v * Math.PI / 180;
+      const R = 6371; // km
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2) * Math.sin(dLon/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return R * c;
+    }
+
+    function getTeamLatLonById(id) {
+      const info = teamIdToInfo.get(Number(id));
+      const abbr = String(info?.abbreviation || '').toUpperCase();
+      const meta = getTeamMetaForAbbr(abbr);
+      const lat = Number(meta?.lat);
+      const lon = Number(meta?.lon);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
+      return null;
+    }
+
+    function computeTimezoneOrder(teams) {
+      const infos = teams.map(t => {
+        const abbr = String(t.abbreviation || '').toUpperCase();
+        const tz = getTeamMetaForAbbr(abbr)?.tz || null;
+        return { id: Number(t.id), name: String(t.name || ''), tz };
+      });
+      const withRanks = infos.map(it => ({ ...it, rk: timezoneRank(it.tz) }));
+      withRanks.sort((a, b) => {
+        if (a.rk !== b.rk) return b.rk - a.rk; // east->west
+        return a.name.localeCompare(b.name);
+      });
+      return withRanks.map(x => x.id);
+    }
+
+    function computeProximityOrder(teams, homeId) {
+      const home = getTeamLatLonById(homeId);
+      if (!home) return computeTimezoneOrder(teams);
+      const scored = teams.map(t => {
+        const loc = getTeamLatLonById(t.id);
+        const dist = (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lon)) ? haversine(home.lat, home.lon, loc.lat, loc.lon) : Number.POSITIVE_INFINITY;
+        return { id: Number(t.id), name: String(t.name || ''), dist };
+      });
+      scored.sort((a, b) => {
+        if (a.dist !== b.dist) return a.dist - b.dist;
+        return a.name.localeCompare(b.name);
+      });
+      return scored.map(x => x.id);
+    }
+
+    function getTeamIdByAbbr(abbr) {
+      const target = String(abbr || '').toUpperCase();
+      for (const [id, info] of teamIdToInfo.entries()) {
+        if (String(info?.abbreviation || '').toUpperCase() === target) return Number(id);
+      }
+      return null;
+    }
+
+    function getDefaultHomeTeamAbbrForTimeZone(tz) {
+      const t = String(tz || '').toLowerCase();
+      if (t === 'america/los_angeles' || t === 'america/vancouver' || t === 'america/tijuana') return 'SF'; // Pacific
+      if (t === 'america/phoenix') return 'ARI'; // Arizona (no DST)
+      if (t === 'america/denver' || t === 'america/edmonton') return 'DEN'; // Mountain
+      if (t === 'america/chicago' || t === 'america/winnipeg') return 'CHI'; // Central
+      if (
+        t === 'america/new_york' || t === 'america/toronto' || t === 'america/detroit' ||
+        t === 'america/indiana/indianapolis' || t === 'america/montreal' || t === 'america/kentucky/louisville'
+      ) return 'NE'; // Eastern
+      const rk = timezoneRank(tz);
+      if (rk === 1) return 'SF';
+      if (rk === 2) return 'DEN';
+      if (rk === 3) return 'CHI';
+      if (rk === 4) return 'NE';
+      return null;
+    }
+
+    function pickDefaultHomeTeamIdForEffectiveTz() {
+      const tz = getEffectiveDisplayTimeZone();
+      const abbr = getDefaultHomeTeamAbbrForTimeZone(tz);
+      if (!abbr) return null;
+      return getTeamIdByAbbr(abbr);
+    }
+
+    function applyDefaultHomeTeamIfMissing() {
+      if (homeTeamId && Number.isFinite(Number(homeTeamId))) return;
+      const defId = pickDefaultHomeTeamIdForEffectiveTz();
+      if (Number.isFinite(Number(defId))) {
+        setHomeTeamSetting(defId);
+        const sel = document.getElementById('home-team-select');
+        if (sel) sel.value = String(defId);
+      }
+    }
+    function recomputeAndApplyTeamOrderBySettings() {
+      const allTeams = Array.from(teamIdToInfo.values()).map(v => ({ id: v.id, name: v.name, abbreviation: v.abbreviation }));
+      if (!allTeams.length) return;
+      teamOrder = computeDefaultTeamOrder(allTeams);
+      rebuildTeamOrderIndex();
+      persistTeamOrder();
+      const isConfigVisible = document.getElementById('config-container')?.classList.contains('show');
+      if (isConfigVisible) {
+        const teamsForPicker = allTeams.map(v => ({ id: v.id, name: v.name, abbreviation: v.abbreviation }));
+        renderTeamsPicker(teamsForPicker);
+      }
+      openChannel();
+      if (channel) { try { channel.postMessage({ teamOrder: teamOrder.slice() }); } catch (e) {} }
+      refreshScores({ resetScroll: true });
+    }
+
+    async function fetchTeams() {
+      const res = await fetch(NFL_API_TEAMS, { cache: 'no-store' });
+      const data = await res.json();
+      const leagues = (data && Array.isArray(data.sports)) ? data.sports[0]?.leagues : null;
+      const teamsWrap = Array.isArray(leagues) ? leagues[0]?.teams : [];
+      const teams = (teamsWrap || []).map(t => t.team).filter(Boolean);
+      teamIdToInfo = new Map(teams.map(t => {
+        const abbr = t.abbreviation;
+        const meta = getTeamMetaForAbbr(abbr) || {};
+        return [Number(t.id), {
+          id: Number(t.id),
+          name: t.displayName || t.name,
+          abbreviation: abbr,
+          shortName: t.shortDisplayName || t.name,
+          logo: (Array.isArray(t.logos) && t.logos[0] && t.logos[0].href) ? t.logos[0].href : null,
+          timeZone: meta.tz || null
+        }];
+      }));
+      // Return simple list for picker
+      return teams.map(t => ({ id: Number(t.id), name: t.displayName || t.name, abbreviation: t.abbreviation }));
+    }
+
+    function formatDateLabel(d) {
+      const dt = new Date(d.getTime());
+      return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    function toISODate(d) {
+      const dt = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      return dt.toISOString().slice(0,10);
+    }
+
+    function toESPNDate(d) {
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}${mm}${dd}`;
+    }
+
+    async function fetchScheduleForDate(date) {
+      const yyyymmdd = toESPNDate(date);
+      const url = `${NFL_API_SCOREBOARD}?dates=${yyyymmdd}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      const data = await res.json();
+      const events = Array.isArray(data.events) ? data.events : [];
+      const iso = toISODate(date);
+      return events.map(e => ({ ...e, __dateISO: iso }));
+    }
+
+    async function fetchEventsForPastNDays(days) {
+      const dayMillis = 24 * 3600 * 1000;
+      const today = new Date();
+      const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const dates = Array.from({ length: Math.max(1, days | 0) }, (_, i) => new Date(midnight.getTime() - i * dayMillis));
+      const results = await Promise.all(dates.map(fetchScheduleForDate));
+      return results.flat();
+    }
+
+    function selectRecentWindow(events, minGames, initialHours, maxHours) {
+      const times = events.map(e => {
+        const t = Date.parse(e?.date);
+        return Number.isFinite(t) ? t : NaN;
+      }).filter(Number.isFinite);
+      if (!times.length) return [];
+      const latest = Math.max(...times);
+      const start = Math.max(1, initialHours | 0);
+      const end = Math.max(start, maxHours | 0);
+      for (let hours = start; hours <= end; hours += 24) {
+        const cutoff = latest - hours * 3600 * 1000;
+        const within = events.filter(e => {
+          const t = Date.parse(e?.date);
+          return Number.isFinite(t) && t >= cutoff && t <= latest;
+        });
+        if (within.length >= minGames) return within;
+      }
+      // Fallback: just take the most recent minGames available
+      const sorted = [...events].sort((a, b) => (Date.parse(a?.date) || 0) - (Date.parse(b?.date) || 0));
+      return sorted.slice(Math.max(0, sorted.length - minGames));
+    }
+
+    function chooseGameTimeLocal(gameUtc) {
+      const dt = new Date(gameUtc);
+      return dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function includeGameByTeams(game) {
+      if (activeTeamIds.size === 0) return true;
+      const comp = Array.isArray(game.competitions) ? game.competitions[0] : null;
+      const competitors = comp && Array.isArray(comp.competitors) ? comp.competitors : [];
+      const away = competitors.find(c => (c.homeAway || '').toLowerCase() === 'away');
+      const home = competitors.find(c => (c.homeAway || '').toLowerCase() === 'home');
+      const awayId = Number(away?.team?.id);
+      const homeId = Number(home?.team?.id);
+      return activeTeamIds.has(awayId) || activeTeamIds.has(homeId);
+    }
+
+    function normalizeRow(event) {
+      const comp = Array.isArray(event.competitions) ? event.competitions[0] : null;
+      const competitors = comp && Array.isArray(comp.competitors) ? comp.competitors : [];
+      const awayC = competitors.find(c => (c.homeAway || '').toLowerCase() === 'away') || {};
+      const homeC = competitors.find(c => (c.homeAway || '').toLowerCase() === 'home') || {};
+      const awayTeam = awayC.team || {};
+      const homeTeam = homeC.team || {};
+      const awayScore = (awayC.score != null && awayC.score !== '') ? Number(awayC.score) : null;
+      const homeScore = (homeC.score != null && homeC.score !== '') ? Number(homeC.score) : null;
+      const status = event.status || {};
+      const statusType = status.type || {};
+      const state = (statusType.state || '').toLowerCase(); // pre, in, post
+      const name = (statusType.name || '').toUpperCase();   // STATUS_*
+      const gameTime = chooseGameTimeLocal(event.date);
+      const awayInfo = teamIdToInfo.get(Number(awayTeam.id)) || { abbreviation: awayTeam.abbreviation, name: awayTeam.displayName || 'Away', logo: (awayTeam.logos && awayTeam.logos[0] && awayTeam.logos[0].href) || null };
+      const homeInfo = teamIdToInfo.get(Number(homeTeam.id)) || { abbreviation: homeTeam.abbreviation, name: homeTeam.displayName || 'Home', logo: (homeTeam.logos && homeTeam.logos[0] && homeTeam.logos[0].href) || null };
+      const dayLabel = event.__dateISO;
+      return {
+        id: event.id,
+        when: dayLabel,
+        center: shortStatusNFL(state, name, gameTime, dayLabel),
+        away: { id: Number(awayTeam.id), abbr: awayInfo.abbreviation || awayTeam.abbreviation, name: awayInfo.name, score: awayScore, logo: awayInfo.logo },
+        home: { id: Number(homeTeam.id), abbr: homeInfo.abbreviation || homeTeam.abbreviation, name: homeInfo.name, score: homeScore, logo: homeInfo.logo }
+      };
+    }
+
+    function shortStatusNFL(state, name, localTime, isoDate) {
+      const s = (state || '').toLowerCase();
+      const n = (name || '').toUpperCase();
+      if (s === 'post' || n === 'STATUS_FINAL') return dayFromISO(isoDate);
+      if (n === 'STATUS_POSTPONED' || n === 'STATUS_CANCELED') return 'PPD';
+      if (n === 'STATUS_DELAYED') return 'DLY';
+      if (s === 'in' || n === 'STATUS_IN_PROGRESS') return 'LIVE';
+      return shortDayOrTime(localTime, isoDate);
+    }
+
+    function shortTime(localTime) {
+      if (!localTime) return '';
+      const m = String(localTime).match(/(\d{1,2}):(\d{2})\s*([AP]M)?/i);
+      if (!m) return localTime;
+      const hh = m[1];
+      const mm = m[2];
+      const ap = (m[3] || '').toLowerCase();
+      return `${hh}:${mm}${ap ? ap[0] : ''}`;
+    }
+
+    function shortDayOrTime(localTime, isoDate) {
+      if (isTodayISO(isoDate)) return shortTime(localTime);
+      return dayFromISO(isoDate);
+    }
+
+    function isTodayISO(iso) {
+      try {
+        const d = new Date(iso + 'T00:00:00');
+        const now = new Date();
+        const a = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const b = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        return a === b;
+      } catch (e) { return false; }
+    }
+
+    function dayFromISO(iso) {
+      try {
+        const d = new Date(iso + 'T00:00:00');
+        const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        return days[d.getDay()];
+      } catch (e) { return ''; }
+    }
+
+    function renderRows(rows, options) {
+      const opts = options || {};
+      const preserveScroll = !!opts.preserveScroll;
+      const anchorId = opts.anchorId;
+      const anchorOffsetPx = Math.max(0, Number(opts.anchorOffsetPx) || 0);
+      const list = document.getElementById('list');
+      const ticker = document.getElementById('ticker');
+      if (!list || !ticker) return;
+      // Rotate last item to top on initial render (no anchor), so first real item appears centered
+      const rowsToRender = (Array.isArray(rows) && rows.length > 1 && (anchorId == null))
+        ? [rows[rows.length - 1], ...rows.slice(0, -1)]
+        : rows;
+      const rowHtml = rowsToRender.map(r => {
+        const subClass = (r.center === 'LIVE') ? 'subtext live' : (r.center === 'PPD') ? 'subtext postponed' : (r.center === 'DLY') ? 'subtext delayed' : 'subtext final';
+        const logoOrPill = (team) => {
+          if (team && team.logo) {
+            const alt = escapeHtml(team.abbr || team.name || 'Team');
+            return `<span class=\"teamcell\"><img class=\"team-logo\" src=\"${team.logo}\" alt=\"${alt} logo\" /></span>`;
+          }
+          const bg = getTeamColor(team?.abbr);
+          const fg = getContrastColor(bg);
+          return `<span class=\"teamcell\"><span class=\"abbrpill\" style=\"background:${bg};color:${fg}\">${escapeHtml(team?.abbr || '')}</span></span>`;
+        };
+        const awayScoreHtml = `<span class=\"scorebox\">${escapeHtml(String(r.away.score ?? '-'))}</span>`;
+        const homeScoreHtml = `<span class=\"scorebox\">${escapeHtml(String(r.home.score ?? '-'))}</span>`;
+        const sepHtml = `<span class=\"sepbox\"><span class=\"sep-dash\">-</span></span>`;
+        const scoreline = `${logoOrPill(r.away)}${awayScoreHtml}${sepHtml}${homeScoreHtml}${logoOrPill(r.home)}`;
+        const shouldHideScores = spoilerTeamIds.has(Number(r.away.id)) || spoilerTeamIds.has(Number(r.home.id));
+        return `
+        <div class=\"card${shouldHideScores ? ' hide-scores' : ''}\" data-id=\"${r.id}\">\n          <div class=\"scoreline\">${scoreline}</div>\n          <div class=\"${subClass}\">${escapeHtml(r.center || '')}</div>\n        </div>`;
+      }).join('');
+
+      // Duplicate content in DOM to allow seamless looping in both modes
+      if (rows.length > 0) {
+        list.innerHTML = rowHtml + rowHtml;
+      } else {
+        list.innerHTML = rowHtml;
+      }
+
+      const unitHeight = rows.length * ROW_HEIGHT;
+      const totalHeight = unitHeight * 2; // DOM has two copies when rows.length > 0
+      list.style.height = totalHeight + 'px';
+      ticker.style.position = 'relative';
+      const DESIRED_VISIBLE_ROWS = 3;
+      ticker.style.height = (DESIRED_VISIBLE_ROWS * ROW_HEIGHT) + 'px';
+      if (preserveScroll && rows.length > 0) {
+        // Restore position based on anchor where possible
+        const idx = Number.isFinite(Number(anchorId)) ? rows.findIndex(x => Number(x.id) === Number(anchorId)) : -1;
+        if (animationMode === ANIMATION_MODES.CONTINUOUS) {
+          const i = idx >= 0 ? idx : 0;
+          continuousOffset = i * ROW_HEIGHT + (Number.isFinite(anchorOffsetPx) ? anchorOffsetPx : 0);
+          list.style.transition = 'none';
+          const blockHeight = Math.max(1, unitHeight);
+          const y = - (continuousOffset % blockHeight);
+          list.style.transform = `translateY(${y}px)`;
+        } else {
+          const visibleRows = getVisibleRows();
+          const maxIndex = Math.max(0, rows.length - visibleRows);
+          const i = idx >= 0 ? Math.min(Math.max(0, idx), maxIndex) : 0;
+          currentRowIndex = i;
+          list.style.transition = 'none';
+          list.style.transform = `translateY(${-currentRowIndex * ROW_HEIGHT}px)`;
+        }
+        restartTicker();
+      } else {
+        currentRowIndex = 0;
+        list.style.transition = 'none';
+        list.style.transform = 'translateY(0px)';
+        continuousOffset = 0;
+        restartTicker();
+      }
+    }
+
+    function stopTicker() {
+      if (tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    function startStepTicker() {
+      const list = document.getElementById('list');
+      const ticker = document.getElementById('ticker');
+      if (!list || !ticker) return;
+      const n = Math.max(0, scheduleRows.length);
+      if (n === 0) return;
+      const stepOnce = () => {
+        const visibleRows = Math.max(1, Math.floor((ticker.clientHeight || ROW_HEIGHT) / ROW_HEIGHT));
+        currentRowIndex = currentRowIndex + 1;
+        list.style.transition = 'transform 600ms ease-out';
+        list.style.transform = `translateY(${-currentRowIndex * ROW_HEIGHT}px)`;
+        // After the transition completes, if we've advanced a full block, rebase without visual jump
+        setTimeout(() => {
+          if (currentRowIndex >= n) {
+            list.style.transition = 'none';
+            currentRowIndex = currentRowIndex - n;
+            list.style.transform = `translateY(${-currentRowIndex * ROW_HEIGHT}px)`;
+          }
+        }, 620);
+      };
+      tickerTimer = setInterval(stepOnce, STEP_MS);
+    }
+
+    function startContinuousTicker() {
+      const list = document.getElementById('list');
+      const ticker = document.getElementById('ticker');
+      if (!list || !ticker) return;
+      const blockHeight = scheduleRows.length * ROW_HEIGHT;
+      const visibleHeight = ticker.clientHeight || (3 * ROW_HEIGHT);
+      if (blockHeight <= visibleHeight) return;
+      const pxPerSec = ROW_HEIGHT / CONTINUOUS_SECONDS_PER_ROW;
+      list.style.transition = 'transform 0ms linear';
+      continuousLastTs = 0;
+      const tick = (ts) => {
+        if (!continuousLastTs) continuousLastTs = ts;
+        const dt = Math.max(0, ts - continuousLastTs) / 1000;
+        continuousLastTs = ts;
+        continuousOffset += dt * pxPerSec;
+        const y = - (continuousOffset % blockHeight);
+        list.style.transform = `translateY(${y}px)`;
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function restartTicker() {
+      stopTicker();
+      if (!scheduleRows.length) return;
+      if (animationMode === ANIMATION_MODES.CONTINUOUS) startContinuousTicker(); else startStepTicker();
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    }
+
+    async function refreshScores(options) {
+      try {
+        const opts = options || {};
+        const resetScroll = !!opts.resetScroll;
+        const preserveScrollForThisRefresh = !resetScroll;
+        const getScrollAnchor = () => {
+          const out = { id: null, offsetPx: 0 };
+          if (!preserveScrollForThisRefresh) return out;
+          if (!scheduleRows || scheduleRows.length === 0) return out;
+          if (animationMode === ANIMATION_MODES.CONTINUOUS) {
+            const blockHeight = Math.max(1, scheduleRows.length * ROW_HEIGHT);
+            const off = ((continuousOffset % blockHeight) + blockHeight) % blockHeight;
+            const topIdx = Math.floor(off / ROW_HEIGHT);
+            out.id = scheduleRows[topIdx] ? scheduleRows[topIdx].id : null;
+            out.offsetPx = off - (topIdx * ROW_HEIGHT);
+          } else {
+            const anchor = scheduleRows[currentRowIndex] || scheduleRows[0];
+            out.id = anchor ? anchor.id : null;
+            out.offsetPx = 0;
+          }
+          return out;
+        };
+        const anchor = getScrollAnchor();
+        // MLB parity: build ordered candidate set favoring today's games for selected teams,
+        // then backfill finals within lookback so each selected team is covered at least once.
+        const today = new Date();
+        const gamesTodayRaw = await fetchScheduleForDate(today);
+        let gamesToday = gamesTodayRaw.filter(includeGameByTeams);
+        const teamsOfInterest = (activeTeamIds && activeTeamIds.size > 0)
+          ? new Set(Array.from(activeTeamIds))
+          : new Set(Array.from(teamIdToInfo.keys()));
+        const coveredTeams = new Set();
+        for (const g of gamesToday) {
+          const comp = Array.isArray(g.competitions) ? g.competitions[0] : null;
+          const competitors = comp && Array.isArray(comp.competitors) ? comp.competitors : [];
+          const awayC = competitors.find(c => (c.homeAway || '').toLowerCase() === 'away') || {};
+          const homeC = competitors.find(c => (c.homeAway || '').toLowerCase() === 'home') || {};
+          const awayId = Number(awayC?.team?.id);
+          const homeId = Number(homeC?.team?.id);
+          if (Number.isFinite(awayId) && teamsOfInterest.has(awayId)) coveredTeams.add(awayId);
+          if (Number.isFinite(homeId) && teamsOfInterest.has(homeId)) coveredTeams.add(homeId);
+        }
+        const ordered = [];
+        const needTeams = new Set(Array.from(teamsOfInterest).filter(id => !coveredTeams.has(id)));
+        const seen = new Set();
+        for (const g of gamesToday) { const id = g.id || g.gamePk || g.uid || g.guid || g.$ref || null; if (id && !seen.has(id)) { seen.add(id); ordered.push(g); } }
+        if (needTeams.size > 0) {
+          for (let back = 1; back <= LOOKBACK_DAYS; back++) {
+            const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - back);
+            const games = await fetchScheduleForDate(d);
+            for (const g of games) {
+              const comp = Array.isArray(g.competitions) ? g.competitions[0] : null;
+              const competitors = comp && Array.isArray(comp.competitors) ? comp.competitors : [];
+              const awayC = competitors.find(c => (c.homeAway || '').toLowerCase() === 'away') || {};
+              const homeC = competitors.find(c => (c.homeAway || '').toLowerCase() === 'home') || {};
+              const awayId = Number(awayC?.team?.id);
+              const homeId = Number(homeC?.team?.id);
+              const status = String(g?.status?.type?.name || g?.status?.type || g?.status?.name || '').toLowerCase();
+              const isFinal = status.includes('final') || status.includes('post');
+              if (!isFinal) continue;
+              if (!(needTeams.has(awayId) || needTeams.has(homeId))) continue;
+              const gid = g.id || g.gamePk || g.uid || g.guid || g.$ref || null;
+              if (gid && !seen.has(gid)) { seen.add(gid); ordered.push(g); }
+              if (needTeams.has(awayId)) needTeams.delete(awayId);
+              if (needTeams.has(homeId)) needTeams.delete(homeId);
+              if (needTeams.size === 0) break;
+            }
+            if (needTeams.size === 0) break;
+          }
+        }
+        let sorted = ordered.sort((a, b) => {
+          const ta = Date.parse(a?.date) || 0;
+          const tb = Date.parse(b?.date) || 0;
+          return ta - tb;
+        });
+        const manualPriorityForEvent = (e) => {
+          const comp = Array.isArray(e.competitions) ? e.competitions[0] : null;
+          const competitors = comp && Array.isArray(comp.competitors) ? comp.competitors : [];
+          const homeC = competitors.find(c => (c.homeAway || '').toLowerCase() === 'home') || {};
+          let homeId = Number(homeC?.team?.id);
+          let rk = rankForTeamId(homeId);
+          if (!Number.isFinite(rk)) {
+            const abbr = String(homeC?.team?.abbreviation || '').toUpperCase();
+            const fallbackId = getTeamIdByAbbr ? getTeamIdByAbbr(abbr) : null;
+            if (Number.isFinite(Number(fallbackId))) rk = rankForTeamId(Number(fallbackId));
+          }
+          return rk;
+        };
+        // Primary ordering: home team rank according to proximity-based teamOrder
+        // Secondary: start time ascending
+        sorted.sort((a, b) => {
+          const pa = manualPriorityForEvent(a);
+          const pb = manualPriorityForEvent(b);
+          if (pa !== pb) return pa - pb;
+          const ta = Date.parse(a?.date) || 0;
+          const tb = Date.parse(b?.date) || 0;
+          return ta - tb;
+        });
+        scheduleRows = sorted.map(normalizeRow);
+        renderRows(scheduleRows, { preserveScroll: preserveScrollForThisRefresh, anchorId: anchor.id, anchorOffsetPx: anchor.offsetPx });
+      } catch (e) {
+        const list = document.getElementById('list');
+        if (list) list.innerHTML = `<div class="card"><div class="center-col" style="grid-column: 1 / -1; width: 100%; text-align:center;">Failed to load scores</div></div>`;
+      }
+    }
+
+    function startAutoRefresh() {
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => refreshScores({ resetScroll: false }), REFRESH_MS);
+    }
+
+    function renderTeamsPicker(teams) {
+      const list = document.getElementById('teams-list');
+      const search = document.getElementById('team-search');
+      if (!list) return;
+
+      const render = () => {
+        const q = (search && search.value ? search.value : '').toLowerCase().trim();
+        const filtered = !q ? teams : teams.filter(t => (
+          (t.name || '').toLowerCase().includes(q) ||
+          (t.teamName || '').toLowerCase().includes(q) ||
+          (t.abbreviation || '').toLowerCase().includes(q) ||
+          (t.fileCode || '').toLowerCase().includes(q)
+        ));
+        const sorted = filtered.slice().sort((a, b) => rankForTeamId(a.id) - rankForTeamId(b.id));
+        list.innerHTML = sorted.map(t => {
+          const id = Number(t.id);
+          const abbr = (t.abbreviation || (t.fileCode || '').toUpperCase());
+          const isSelected = activeTeamIds.has(id);
+          const isSpoiler = spoilerTeamIds.has(id);
+          const bg = getTeamColor(abbr);
+          const fg = getContrastColor(bg);
+          return `
+            <div class=\"team-chip\" data-id=\"${id}\" draggable=\"true\">\n              <button class=\"chip-drag\" type=\"button\" draggable=\"true\" aria-label=\"Reorder\">≡</button>\n              <button class=\"chip-select${isSelected ? ' selected' : ''}\" type=\"button\">\n                <span class=\"badge\" style=\"background:${bg};color:${fg};border-color:${bg}\">${abbr}</span>\n                <span>${escapeHtml(t.name)}</span>\n              </button>\n              <button class=\"chip-spoiler${isSpoiler ? ' active' : ''}\" type=\"button\">🚫Spoilers</button>\n            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('.chip-select').forEach(el => {
+          el.addEventListener('click', () => {
+            const parent = el.closest('.team-chip');
+            if (!parent) return;
+            const id = Number(parent.getAttribute('data-id'));
+            if (activeTeamIds.has(id)) activeTeamIds.delete(id); else activeTeamIds.add(id);
+            el.classList.toggle('selected', activeTeamIds.has(id));
+            persistSelectedTeams();
+            openChannel();
+            if (channel) {
+              try { channel.postMessage({ selectedTeamIds: Array.from(activeTeamIds), animationMode, spoilerTeamIds: Array.from(spoilerTeamIds) }); } catch (e) {}
+            }
+          });
+        });
+        list.querySelectorAll('.chip-spoiler').forEach(el => {
+          el.addEventListener('click', () => {
+            const parent = el.closest('.team-chip');
+            if (!parent) return;
+            const id = Number(parent.getAttribute('data-id'));
+            if (spoilerTeamIds.has(id)) spoilerTeamIds.delete(id); else spoilerTeamIds.add(id);
+            el.classList.toggle('active', spoilerTeamIds.has(id));
+            persistSpoilerTeams();
+            renderRows(scheduleRows);
+            openChannel();
+            if (channel) {
+              try { channel.postMessage({ spoilerTeamIds: Array.from(spoilerTeamIds) }); } catch (e) {}
+            }
+          });
+        });
+
+        // Drag-and-drop reordering (delegated, robust)
+        if (!list.__dndInit) {
+          list.__dndInit = true;
+          list.__dragSrcId = null;
+          list.addEventListener('dragstart', (ev) => {
+            const chip = ev.target.closest('.team-chip');
+            if (!chip) return;
+            list.__dragSrcId = chip.getAttribute('data-id');
+            try { ev.dataTransfer.setData('text/plain', list.__dragSrcId || ''); } catch (e) {}
+            if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+          });
+          list.addEventListener('dragend', () => {
+            list.__dragSrcId = null;
+            list.querySelectorAll('.team-chip.drag-over').forEach(ch => ch.classList.remove('drag-over'));
+          });
+          list.addEventListener('dragover', (ev) => {
+            const chip = ev.target.closest('.team-chip');
+            if (!chip) return;
+            ev.preventDefault();
+            chip.classList.add('drag-over');
+            if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+          });
+          list.addEventListener('dragleave', (ev) => {
+            const chip = ev.target.closest('.team-chip');
+            if (!chip) return;
+            chip.classList.remove('drag-over');
+          });
+          list.addEventListener('drop', (ev) => {
+            ev.preventDefault();
+            const chip = ev.target.closest('.team-chip');
+            if (!chip) return;
+            chip.classList.remove('drag-over');
+            let src = list.__dragSrcId;
+            try { const t = ev.dataTransfer.getData('text/plain'); if (t) src = t; } catch (e) {}
+            const targetId = chip.getAttribute('data-id');
+            if (!src || !targetId || src === targetId) return;
+            const changed = moveIdBeforeTarget(Number(src), Number(targetId));
+            if (changed) {
+              render();
+              openChannel();
+              if (channel) {
+                try { channel.postMessage({ teamOrder: teamOrder.slice() }); } catch (e) {}
+              }
+            }
+          });
+        }
+      };
+
+      render();
+      if (search) search.addEventListener('input', render);
+    }
+
+    function getAnimationModeFromParams() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const raw = (params.get('anim') || params.get('animation') || '').toLowerCase();
+        if (['step','stepped','row','page'].includes(raw)) return ANIMATION_MODES.STEP;
+        if (['continuous','cont','smooth','smoothly'].includes(raw)) return ANIMATION_MODES.CONTINUOUS;
+        return null;
+      } catch (e) { return null; }
+    }
+
+    function loadAnimationMode() {
+      // Locked: Continuous
+      animationMode = ANIMATION_MODES.CONTINUOUS;
+      persistAnimationMode();
+    }
+
+    function persistAnimationMode() {
+      try { localStorage.setItem(STORAGE_ANIM_KEY, animationMode); } catch (e) {}
+    }
+
+    function setAnimationMode(mode) {
+      // Locked: Continuous
+      const next = ANIMATION_MODES.CONTINUOUS;
+      if (animationMode !== next) {
+        animationMode = next;
+        persistAnimationMode();
+        renderRows(scheduleRows);
+      }
+    }
+
+    function initializeAnimationModeControls() {
+      // Locked: no UI, always continuous
+      setAnimationMode(ANIMATION_MODES.CONTINUOUS);
+    }
+
+    function initializeHomeTeamControls(teams) {
+      const sel = document.getElementById('home-team-select');
+      if (!sel) return;
+      sel.innerHTML = '';
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'None';
+      sel.appendChild(none);
+      const byName = teams.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      byName.forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = String(t.id);
+        const abbr = (teamIdToInfo.get(t.id)?.abbreviation) || '';
+        opt.textContent = `${abbr ? '[' + abbr + '] ' : ''}${t.name}`;
+        sel.appendChild(opt);
+      });
+      sel.value = (homeTeamId && byName.some(t => Number(t.id) === Number(homeTeamId))) ? String(homeTeamId) : '';
+      sel.addEventListener('change', () => setHomeTeamSetting(sel.value));
+    }
+
+    function showDisplay() {
+      document.getElementById('config-container').classList.remove('show');
+      const display = document.getElementById('display');
+      display.style.display = 'grid';
+    }
+
+    function showConfig() {
+      document.getElementById('config-container').classList.add('show');
+      document.getElementById('display').style.display = 'none';
+    }
+
+    function getRowHeight() {
+      const val = getComputedStyle(document.documentElement).getPropertyValue('--row-h').trim();
+      const n = parseInt(val, 10);
+      return Number.isFinite(n) ? n : 48;
+    }
+    function getVisibleRows() { return Math.max(1, Math.floor((document.getElementById('ticker').clientHeight || ROW_HEIGHT) / ROW_HEIGHT)); }
+
+    async function initializeApp() {
+      loadSelectedTeamsFromStorage();
+      loadSpoilerTeamsFromStorage();
+      loadTeamOrderFromStorage();
+      loadAnimationMode();
+      loadTimezoneSetting();
+      loadHomeTeamSetting();
+      const displayMode = isDisplayMode();
+
+      if (displayMode) {
+        showDisplay();
+        openChannel();
+        if (channel) {
+          channel.onmessage = (event) => {
+            const data = event.data || {};
+            if (Array.isArray(data.selectedTeamIds)) {
+              activeTeamIds = new Set(data.selectedTeamIds.map(Number));
+              persistSelectedTeams();
+              refreshScores({ resetScroll: true });
+            }
+            if (data.animationMode) {
+              setAnimationMode(data.animationMode);
+            }
+            if (Array.isArray(data.spoilerTeamIds)) {
+              spoilerTeamIds = new Set(data.spoilerTeamIds.map(Number));
+              persistSpoilerTeams();
+              renderRows(scheduleRows);
+            }
+            if (Array.isArray(data.teamOrder)) {
+              teamOrder = data.teamOrder.map(Number).filter(Number.isFinite);
+              rebuildTeamOrderIndex();
+              persistTeamOrder();
+              renderRows(scheduleRows);
+              refreshScores({ resetScroll: true });
+            }
+            if (typeof data.timezoneSetting === 'string') {
+              timezoneSetting = data.timezoneSetting;
+              persistTimezoneSetting();
+              refreshScores({ resetScroll: true });
+            }
+            if (Number.isFinite(Number(data.homeTeamId)) || data.homeTeamId === null) {
+              homeTeamId = (data.homeTeamId === null) ? null : Number(data.homeTeamId);
+              persistHomeTeamSetting();
+              recomputeAndApplyTeamOrderBySettings();
+              applyDefaultHomeTeamIfMissing();
+            }
+          };
+        }
+        const teams = await fetchTeams();
+        ensureTeamOrderIncludesAllTeams(teams);
+        applyDefaultHomeTeamIfMissing();
+        await refreshScores();
+        startAutoRefresh();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') refreshScores();
+        });
+        window.addEventListener('resize', () => { ROW_HEIGHT = getRowHeight(); renderRows(scheduleRows); });
+      } else {
+        showConfig();
+        const teams = await fetchTeams();
+        ensureTeamOrderIncludesAllTeams(teams);
+        applyDefaultHomeTeamIfMissing();
+        initializeHomeTeamControls(teams);
+        renderTeamsPicker(teams);
+        initializeAnimationModeControls();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', initializeApp);
+  </script>
+</body>
+
+</html>
+
+
